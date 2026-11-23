@@ -1,0 +1,35 @@
+# ============================================
+# TERENCE License Server + Protected Gateway — one image, two commands
+# ============================================
+#   license server:  CMD ["node", "dist/license-server.js"]   (default)
+#   gateway:         command: ["node", "dist/gateway.js"]
+# Both services are bundled with esbuild (shipped with tsx) into single files,
+# so the runtime image holds no node_modules, no TypeScript toolchain, no app
+# source and no env files (see Dockerfile.license.dockerignore).
+# Build: docker build -f Dockerfile.license -t terence-license:<tag> .
+
+ARG NODE_VERSION=24-alpine
+
+FROM node:${NODE_VERSION} AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+# --ignore-scripts: the app's postinstall (prisma generate) is irrelevant here.
+RUN npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+COPY tsconfig.json ./
+COPY services ./services
+RUN for svc in license-server gateway; do \
+      npx esbuild "services/$svc/src/server.ts" --bundle --platform=node --target=node24 \
+        --format=cjs --external:pg-native --outfile="dist/$svc.js" --log-level=warning || exit 1; \
+    done
+
+FROM node:${NODE_VERSION} AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build --chown=node:node /app/dist ./dist
+# migrate.ts resolves ../migrations relative to the bundle (dist/ → /app/migrations).
+COPY --chown=node:node services/license-server/migrations ./migrations
+USER node
+EXPOSE 4100 4200
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.LICENSE_PORT||process.env.GATEWAY_PORT||4100)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/license-server.js"]

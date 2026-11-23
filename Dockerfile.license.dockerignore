@@ -1,0 +1,8 @@
+# Build-context filter for Dockerfile.license: only what the bundle needs.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!services/
+services/**/.env
+services/**/.env.*

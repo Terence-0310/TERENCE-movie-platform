@@ -1,0 +1,301 @@
+name: CI
+
+on:
+  push:
+    # deploy/render is the branch Render deploys (render.yaml).
+    branches: [main, deploy/render]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege for the GITHUB_TOKEN in every job below.
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Pinned gitleaks image (no third-party action). Scans the current tree
+      # plus the commits this push / PR introduces. Older history contains
+      # already-reported leaks (docs/security-audit/GITHUB_HISTORY_AUDIT.md),
+      # so it is not rescanned on every run.
+      - name: Gitleaks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          IMG=zricethezav/gitleaks:v8.28.0
+          docker run --rm -v "$PWD:/repo" -w /repo "$IMG" dir . --config .gitleaks.toml --redact --no-banner
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            RANGE="$BASE..$GITHUB_SHA"
+          else
+            RANGE="-1"
+          fi
+          docker run --rm -v "$PWD:/repo" -w /repo --entrypoint sh "$IMG" -c \
+            "git config --global --add safe.directory /repo && gitleaks git . --log-opts='$RANGE' --config .gitleaks.toml --redact --no-banner"
+
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        # --legacy-peer-deps to match the Dockerfile + deploy install: the lock
+        # is generated this way (peer deps like livekit-client's
+        # @types/dom-mediacapture-record aren't materialized), so a plain
+        # `npm ci` would reject it as out of sync.
+        run: npm ci --legacy-peer-deps
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Validate Prisma schema
+        run: npx prisma validate
+        env:
+          DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+          DIRECT_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+
+      - name: TypeScript check
+        run: npx tsc --noEmit --pretty
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit & integration tests
+        run: npm test
+
+      # Server-side secrets get recognisable CANARY values for this build, so the
+      # next step can prove none of them reached the browser bundle (T16).
+      - name: Build
+        run: npm run build
+        env:
+          DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+          NEXTAUTH_SECRET: 'ci-canary-nextauth-secret-7c1e'
+          TMDB_API_KEY: 'ci-canary-tmdb-key-4b2d'
+          TMDB_READ_ACCESS_TOKEN: 'ci-canary-tmdb-token-9a0f'
+          TMDB_BASE_URL: 'https://api.themoviedb.org/3'
+          NEXT_PUBLIC_SITE_URL: 'http://localhost:3000'
+          NEXT_PUBLIC_TMDB_IMAGE_BASE_URL: 'https://image.tmdb.org/t/p'
+          NEXT_PUBLIC_REGION: 'VN'
+          TERENCE_DEPLOYMENT_KEY: 'ci-canary-deployment-key-5e8a'
+          TERENCE_LICENSE_ADMIN_KEY: 'ci-canary-admin-key-21cd'
+          LIVEKIT_API_SECRET: 'ci-canary-livekit-secret-b37f'
+          MFA_ENCRYPTION_KEY: 'ci-canary-mfa-key-0d94'
+          SEPAY_WEBHOOK_API_KEY: 'ci-canary-sepay-key-6f12'
+
+      - name: No secrets in the client bundle
+        run: npm run license:check-bundle
+        env:
+          DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+          NEXTAUTH_SECRET: 'ci-canary-nextauth-secret-7c1e'
+          TMDB_API_KEY: 'ci-canary-tmdb-key-4b2d'
+          TMDB_READ_ACCESS_TOKEN: 'ci-canary-tmdb-token-9a0f'
+          TMDB_BASE_URL: 'https://api.themoviedb.org/3'
+          NEXT_PUBLIC_SITE_URL: 'http://localhost:3000'
+          NEXT_PUBLIC_TMDB_IMAGE_BASE_URL: 'https://image.tmdb.org/t/p'
+          NEXT_PUBLIC_REGION: 'VN'
+          TERENCE_DEPLOYMENT_KEY: 'ci-canary-deployment-key-5e8a'
+          TERENCE_LICENSE_ADMIN_KEY: 'ci-canary-admin-key-21cd'
+          LIVEKIT_API_SECRET: 'ci-canary-livekit-secret-b37f'
+          MFA_ENCRYPTION_KEY: 'ci-canary-mfa-key-0d94'
+          SEPAY_WEBHOOK_API_KEY: 'ci-canary-sepay-key-6f12'
+
+
+      - name: License workflow demo (activation → approval → DPoP gateway → revocation)
+        run: npm run license:demo
+
+  # Applies every migration to an empty PostgreSQL 16 (same major as
+  # docker-compose.yml) and fails if schema.prisma has changes that no
+  # migration covers — catches a forgotten `prisma migrate dev`.
+  migrations:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+      DIRECT_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      - name: Check schema drift
+        # Prisma 7: the DB comes from prisma.config.ts (DIRECT_URL || DATABASE_URL).
+        run: npx prisma migrate diff --from-config-datasource --to-schema src/dta/prisma/schema.prisma --exit-code
+
+      # Integration tests that need a real database (row locks, constraints,
+      # the pg pool): concurrent top-up credits, spends that must not
+      # overdraw, unique bank transactions. Runs on the migrated DB above.
+      - name: DB integration tests (real PostgreSQL)
+        env:
+          TEST_DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+        run: npm run test:db
+
+  # Browser E2E of the demo path (search → movie → player, login/logout,
+  # /dashboard guard, Watch Party with realtime chat between two browsers)
+  # against the production build served by the custom server (Socket.IO).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U e2e -d e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: 'postgresql://e2e:e2e@localhost:5432/e2e?schema=public'
+      DIRECT_URL: 'postgresql://e2e:e2e@localhost:5432/e2e?schema=public'
+      E2E_DATABASE_URL: 'postgresql://e2e:e2e@localhost:5432/e2e?schema=public'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Migrate and seed the test database
+        run: |
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXTAUTH_SECRET: 'ci-placeholder-secret'
+          TMDB_API_KEY: 'ci-placeholder'
+          TMDB_READ_ACCESS_TOKEN: 'ci-placeholder'
+          TMDB_BASE_URL: 'https://api.themoviedb.org/3'
+          NEXT_PUBLIC_SITE_URL: 'http://localhost:3000'
+          NEXT_PUBLIC_TMDB_IMAGE_BASE_URL: 'https://image.tmdb.org/t/p'
+          NEXT_PUBLIC_REGION: 'VN'
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # Builds the license-server/gateway image and boots it (in-memory store,
+  # non-production) to prove the bundle starts and answers /health.
+  license-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -f Dockerfile.license -t terence-license:ci .
+
+      - name: Boot license server and gateway
+        run: |
+          docker run -d --name ls -p 4100:4100 -e NODE_ENV=development -e LICENSE_STORE=memory             -e LICENSE_ISSUER=http://localhost:4100 terence-license:ci
+          KEY=$(docker run --rm terence-license:ci node -e "crypto.subtle.generateKey({name:'Ed25519'},true,['sign']).then(k=>crypto.subtle.exportKey('jwk',k.privateKey)).then(j=>console.log(JSON.stringify({kty:j.kty,crv:j.crv,x:j.x,d:j.d})))")
+          docker run -d --name gw -p 4200:4200 -e NODE_ENV=development -e GATEWAY_UPSTREAM_MODE=mock             -e GATEWAY_PUBLIC_URL=http://localhost:4200 -e LICENSE_ISSUER=http://localhost:4100             -e GATEWAY_SERVICE_KEY="$KEY" terence-license:ci node dist/gateway.js
+          for i in $(seq 1 20); do curl -fsS localhost:4100/health && curl -fsS localhost:4200/health && exit 0; sleep 1; done
+          docker logs ls; docker logs gw; exit 1
+
+      - name: Image runs as non-root without node_modules
+        run: |
+          test "$(docker run --rm terence-license:ci id -u)" != "0"
+          docker run --rm terence-license:ci sh -c '! test -d node_modules'
+
+  docs-check:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check README updates
+        run: |
+          # Get changed files in this PR
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD 2>/dev/null || echo "")
+
+          # Check if important dirs changed
+          IMPORTANT_CHANGES=$(echo "$CHANGED_FILES" | grep -E "^(app/api/|src/be/|src/dta/prisma/schema\.prisma|src/constants/|lib/env\.ts|proxy\.ts|server\.ts|next\.config|package\.json)" || true)
+
+          # Check if README changed
+          README_CHANGED=$(echo "$CHANGED_FILES" | grep "^README.md$" || true)
+
+          if [ -n "$IMPORTANT_CHANGES" ] && [ -z "$README_CHANGED" ]; then
+            echo "⚠️  CẢNH BÁO: Có thay đổi code quan trọng nhưng README.md chưa cập nhật!"
+            echo ""
+            echo "File thay đổi quan trọng:"
+            echo "$IMPORTANT_CHANGES" | head -20
+            echo ""
+            echo "Hãy kiểm tra xem README.md có cần cập nhật không."
+            # Warning only, not blocking
+            exit 0
+          else
+            echo "✅ README check passed."
+          fi

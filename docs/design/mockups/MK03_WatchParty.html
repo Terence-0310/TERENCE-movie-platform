@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>MK03 – Watch Party</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .bar-top { display: flex; align-items: center; gap: 14px; padding: 16px 48px; border-bottom: 1px solid #0f172a; }
+  .code { font-family: Consolas, monospace; background: var(--panel); border: 1px dashed var(--primary); color: var(--primary); padding: 4px 10px; border-radius: 6px; font-weight: 700; letter-spacing: 2px; }
+  .sync { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #86efac; background: rgba(34,197,94,.12); padding: 4px 10px; border-radius: 12px; }
+  .wrap { display: grid; grid-template-columns: 1fr 400px; gap: 20px; padding: 20px 48px 40px; }
+  .player { position: relative; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 60% 40%, #3b0764, #020617 75%); }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 18px 14px; background: linear-gradient(transparent, rgba(2,6,23,.95)); }
+  .pbar { height: 5px; background: rgba(148,163,184,.35); border-radius: 3px; margin: 30px 0 12px; } .pbar div { width: 55%; height: 5px; background: var(--primary); border-radius: 3px; }
+  .ctl { display: flex; gap: 18px; font-size: 14px; color: #e2e8f0; } .ctl .r { margin-left: auto; }
+  .host { position: absolute; top: 14px; left: 14px; font-size: 12px; background: rgba(2,6,23,.7); padding: 4px 10px; border-radius: 14px; }
+  .toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; background: rgba(15,23,42,.92); border: 1px solid var(--line); padding: 6px 14px; border-radius: 16px; }
+  .cams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+  .cam { aspect-ratio: 16/10; border-radius: 10px; background: linear-gradient(140deg, #1e293b, #0f172a); position: relative; display: grid; place-items: center; font-size: 30px; }
+  .cam.talk { outline: 2px solid var(--primary); }
+  .cam .n { position: absolute; left: 8px; bottom: 6px; font-size: 12px; }
+  .cam .mic { position: absolute; right: 8px; bottom: 6px; font-size: 12px; }
+  .callbar { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  .cb { width: 44px; height: 44px; border-radius: 50%; background: var(--panel-2); display: grid; place-items: center; }
+  .cb.end { background: #dc2626; width: 120px; border-radius: 22px; font-size: 13px; font-weight: 600; }
+  .side { background: var(--panel); border-radius: 12px; display: flex; flex-direction: column; height: 720px; }
+  .sh { padding: 14px 16px; border-bottom: 1px solid #1e293b; display: flex; gap: 8px; }
+  .sh a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 13px; } .sh .on { background: var(--panel-2); color: var(--text); font-weight: 600; }
+  .people { padding: 10px 16px; border-bottom: 1px solid #1e293b; }
+  .p { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+  .p .av { width: 28px; height: 28px; border-radius: 50%; } .p .r { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .chat { flex: 1; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+  .msg .u { font-weight: 600; margin-right: 6px; } .msg .tm { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .sys { color: var(--muted); font-size: 12px; text-align: center; }
+  .send { padding: 12px 16px; border-top: 1px solid #1e293b; display: flex; gap: 8px; }
+  .send .in { flex: 1; height: 38px; border-radius: 19px; background: var(--panel-2); color: var(--muted); display: flex; align-items: center; padding: 0 14px; }
+</style></head>
+<body>
+<header class="top">
+  <div class="logo">TERENCE</div>
+  <nav class="nav"><a>Trang chủ</a><a>Phim lẻ</a><a>Phim bộ</a><a>Thể loại</a><a class="on">Xem chung</a><a>Tin tức</a></nav>
+  <div class="search">🔍&nbsp; Tìm phim, diễn viên…</div>
+  <div class="icon-btn">🔔</div><div class="avatar"></div>
+</header>
+<div class="bar-top">
+  <strong style="font-size:18px">Phòng: Tối thứ Sáu xem phim</strong>
+  <span class="code">K7Q2XM</span><a class="btn sm">📋 Sao chép link mời</a>
+  <span class="sync">● Đồng bộ · lệch 0,3 s</span>
+  <span style="margin-left:auto;color:var(--muted)">4 / 10 người</span>
+  <a class="btn sm">Rời phòng</a>
+</div>
+
+<div class="wrap rel">
+  <div>
+    <div class="player">
+      <div class="host">👑 Chủ phòng: Tài</div>
+      <div class="toast">Tài đã tua đến 25:12</div>
+      <div class="controls">
+        <div class="pbar"><div></div></div>
+        <div class="ctl">▶ &nbsp;🔊 <span>25:12 / 1:52:40</span><span class="r">CC &nbsp; ⚙ &nbsp; ⛶</span></div>
+      </div>
+    </div>
+    <div class="cams">
+      <div class="cam talk">🙂<span class="n">Tài (bạn)</span><span class="mic">🎙</span></div>
+      <div class="cam">😀<span class="n">Minh</span><span class="mic">🔇</span></div>
+      <div class="cam" style="font-size:14px;color:var(--muted)">Camera tắt<span class="n">Lan</span><span class="mic">🎙</span></div>
+      <div class="cam">😎<span class="n">Huy</span><span class="mic">🔇</span></div>
+    </div>
+    <div class="callbar"><div class="cb">🎙</div><div class="cb">📷</div><div class="cb">🖥</div><div class="cb end">Tắt gọi</div></div>
+  </div>
+
+  <aside class="side">
+    <div class="sh"><a class="on">Trò chuyện</a><a>Thành viên (4)</a><a>Chọn phim</a></div>
+    <div class="people">
+      <div class="p"><span class="av" style="background:linear-gradient(135deg,#2dd4bf,#6366f1)"></span>Tài <span class="chip">Chủ phòng</span><span class="r">25:12</span></div>
+      <div class="p"><span class="av" style="background:#be185d"></span>Minh<span class="r">25:12 · <a style="color:var(--primary)">👑 Chuyển chủ phòng</a></span></div>
+      <div class="p"><span class="av" style="background:#a16207"></span>Lan<span class="r">25:11</span></div>
+      <div class="p"><span class="av" style="background:#4d7c0f"></span>Huy<span class="r" style="color:var(--warn)">đang đồng bộ…</span></div>
+    </div>
+    <div class="chat">
+      <div class="sys">Lan đã vào phòng</div>
+      <div class="msg"><span class="u">Minh</span>bắt đầu thôi mọi người<span class="tm">20:31</span></div>
+      <div class="msg"><span class="u" style="color:var(--primary)">Tài</span>ok mình bấm play nhé<span class="tm">20:31</span></div>
+      <div class="sys">Tài đã tua đến 25:12</div>
+      <div class="msg"><span class="u">Lan</span>đoạn này hồi hộp quá 😱<span class="tm">20:57</span></div>
+      <div class="msg"><span class="u">Huy</span>mạng mình hơi lag, đợi xíu<span class="tm">20:58</span></div>
+    </div>
+    <div class="send"><div class="in">Nhắn tin cho cả phòng…</div><div class="cb" style="width:38px;height:38px">😊</div><a class="btn primary sm" style="height:38px">Gửi</a></div>
+  </aside>
+
+  <div class="note" style="left:60px;top:260px"><b>1</b>↑ Mã phòng + link mời (wp:join)</div>
+  <div class="note" style="left:330px;top:260px"><b>2</b>↑ Chỉ báo độ lệch so với chủ phòng; tự hiệu chỉnh khi lệch &gt; 2 s</div>
+  <div class="note" style="left:540px;top:80px"><b>3</b>Chủ phòng play/pause/seek → phát tới cả phòng</div>
+  <div class="note" style="left:60px;top:560px"><b>4</b>Gọi voice/video LiveKit — F11</div>
+  <div class="note" style="left:1060px;top:450px"><b>5</b>↑ Chuyển chủ phòng (wp:transfer-host); trạng thái đồng bộ từng người</div>
+</div>
+</body></html>

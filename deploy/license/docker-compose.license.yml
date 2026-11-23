@@ -1,0 +1,115 @@
+# ============================================
+# TERENCE — License Server + Protected Gateway (+ their own PostgreSQL)
+# ============================================
+# Standalone stack, run on the owner's host (e.g. Vultr Ubuntu) next to — or
+# separate from — the app stack:
+#   docker compose -f deploy/license/docker-compose.license.yml --env-file deploy/license/.env.license up -d
+#
+# Networking:
+#   license_private (internal: true) — license-db ↔ license-server only, no Internet
+#   license_edge                     — nginx ↔ license-server / gateway; gateway
+#                                       also needs egress to LiveKit / TMDB
+# Nothing here publishes a port except on 127.0.0.1 for the host's nginx.
+# PostgreSQL is never published (T15).
+
+name: terence-license
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  init: true
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  license-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LICENSE_DB_USER:-license}
+      POSTGRES_PASSWORD: ${LICENSE_DB_PASSWORD:?LICENSE_DB_PASSWORD is required}
+      POSTGRES_DB: ${LICENSE_DB_NAME:-terence_license}
+    volumes:
+      - license_db:/var/lib/postgresql/data
+    networks: [license_private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources: { limits: { cpus: "0.5", memory: 384M } }
+    logging: *logging
+
+  license-server:
+    <<: *hardening
+    image: terence-license:${LICENSE_IMAGE_TAG:-latest}
+    build: { context: ../.., dockerfile: Dockerfile.license }
+    command: ["node", "dist/license-server.js"]
+    environment:
+      NODE_ENV: production
+      LICENSE_PORT: "4100"
+      LICENSE_ISSUER: ${LICENSE_ISSUER:?LICENSE_ISSUER is required (https://license.<domain>)}
+      LICENSE_STORE: postgres
+      LICENSE_DATABASE_URL: postgresql://${LICENSE_DB_USER:-license}:${LICENSE_DB_PASSWORD}@license-db:5432/${LICENSE_DB_NAME:-terence_license}
+      LICENSE_SIGNING_KEYS_FILE: /run/secrets/license_signing_keys
+      LICENSE_TRUSTED_SERVICES_FILE: /run/secrets/license_trusted_services
+      LICENSE_ACCESS_TOKEN_TTL: ${LICENSE_ACCESS_TOKEN_TTL:-300}
+      TRUST_PROXY: "true"
+    secrets: [license_signing_keys, license_trusted_services]
+    expose: ["4100"]
+    ports: ["127.0.0.1:4100:4100"] # host nginx only
+    networks: [license_private, license_edge]
+    depends_on:
+      license-db: { condition: service_healthy }
+    deploy:
+      resources: { limits: { cpus: "0.5", memory: 256M } }
+
+  gateway:
+    <<: *hardening
+    image: terence-license:${LICENSE_IMAGE_TAG:-latest}
+    command: ["node", "dist/gateway.js"]
+    environment:
+      NODE_ENV: production
+      GATEWAY_PORT: "4200"
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:?GATEWAY_PUBLIC_URL is required (https://api.<domain>)}
+      LICENSE_ISSUER: ${LICENSE_ISSUER}
+      LICENSE_INTERNAL_URL: http://license-server:4100
+      GATEWAY_SERVICE_ID: gateway
+      GATEWAY_SERVICE_KEY_FILE: /run/secrets/gateway_service_key
+      GATEWAY_STATUS_CACHE_TTL_SEC: ${GATEWAY_STATUS_CACHE_TTL_SEC:-30}
+      GATEWAY_STATUS_MAX_STALE_SEC: ${GATEWAY_STATUS_MAX_STALE_SEC:-120}
+      GATEWAY_UPSTREAM_MODE: live
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      LIVEKIT_HTTP_URL: ${LIVEKIT_HTTP_URL:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+      TRUST_PROXY: "true"
+    secrets: [gateway_service_key]
+    expose: ["4200"]
+    ports: ["127.0.0.1:4200:4200"] # host nginx only
+    networks: [license_edge]
+    depends_on:
+      license-server: { condition: service_healthy }
+    deploy:
+      resources: { limits: { cpus: "0.5", memory: 256M } }
+
+secrets:
+  # Files created with `npm run license -- signing-key / service-key` (mode 600, never in git).
+  license_signing_keys: { file: ./secrets/signing-keys.json }
+  license_trusted_services: { file: ./secrets/trusted-services.json }
+  gateway_service_key: { file: ./secrets/gateway-service-key.json }
+
+networks:
+  license_private: { internal: true }
+  license_edge: {}
+
+volumes:
+  license_db: {}

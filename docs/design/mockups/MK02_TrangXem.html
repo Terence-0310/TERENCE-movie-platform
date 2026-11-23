@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>MK02 – Trang xem phim</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .wrap { display: grid; grid-template-columns: 1fr 380px; gap: 24px; padding: 24px 48px 0; }
+  .player { position: relative; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 40% 40%, #1e3a5f, #020617 75%); }
+  .player .bigplay { position: absolute; left: 50%; top: 45%; transform: translate(-50%,-50%); width: 76px; height: 76px; border-radius: 50%; background: rgba(45,212,191,.9); color: var(--primary-ink); display: grid; place-items: center; font-size: 28px; }
+  .danmaku { position: absolute; left: 0; right: 0; top: 24px; height: 150px; }
+  .dm { position: absolute; white-space: nowrap; font-weight: 600; font-size: 16px; text-shadow: 0 1px 3px #000; color: #fff; }
+  .dm small { color: var(--primary); font-weight: 700; margin-right: 6px; }
+  .viewers { position: absolute; top: 14px; left: 14px; background: rgba(2,6,23,.7); padding: 4px 10px; border-radius: 14px; font-size: 12px; }
+  .viewers i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-right: 6px; }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 18px 14px; background: linear-gradient(transparent, rgba(2,6,23,.95)); }
+  .bar { position: relative; height: 5px; background: rgba(148,163,184,.35); border-radius: 3px; margin: 30px 0 12px; }
+  .bar .done { width: 38%; height: 5px; border-radius: 3px; background: var(--primary); }
+  .bar .knob { position: absolute; left: 38%; top: -5px; width: 15px; height: 15px; border-radius: 50%; background: #fff; margin-left: -7px; }
+  .heat { position: absolute; left: 0; right: 0; bottom: 7px; height: 22px; display: flex; align-items: flex-end; gap: 2px; }
+  .heat span { flex: 1; background: rgba(45,212,191,.45); border-radius: 1px; }
+  .ctl { display: flex; align-items: center; gap: 18px; font-size: 14px; color: #e2e8f0; }
+  .ctl .r { margin-left: auto; display: flex; gap: 18px; }
+  .composer { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+  .composer .in { flex: 1; height: 42px; border-radius: 21px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); display: flex; align-items: center; padding: 0 18px; }
+  .react { width: 42px; height: 42px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; font-size: 18px; }
+  .info { margin-top: 18px; display: flex; gap: 18px; }
+  .info h1 { font-size: 24px; }
+  .side { background: var(--panel); border-radius: 12px; padding: 16px; height: fit-content; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tabs a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 13px; } .tabs .on { background: var(--panel-2); color: var(--text); font-weight: 600; }
+  .lc { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
+  .lc .t { color: var(--primary); font-family: Consolas, monospace; font-size: 12px; min-width: 44px; padding-top: 1px; }
+  .lc .u { font-weight: 600; margin-right: 4px; } .lc .m { color: #cbd5e1; }
+  .lc.dim { opacity: .45; }
+  .eps { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-top: 10px; }
+  .eps span { height: 34px; border-radius: 8px; background: var(--panel-2); display: grid; place-items: center; font-size: 13px; }
+  .eps .on { background: var(--primary); color: var(--primary-ink); font-weight: 700; } .eps .seen { color: var(--muted); }
+</style></head>
+<body>
+<header class="top">
+  <div class="logo">TERENCE</div>
+  <nav class="nav"><a>Trang chủ</a><a>Phim lẻ</a><a class="on">Phim bộ</a><a>Thể loại</a><a>Xem chung</a><a>Tin tức</a></nav>
+  <div class="search">🔍&nbsp; Tìm phim, diễn viên…</div>
+  <div class="icon-btn">🔔</div><div class="avatar"></div>
+</header>
+
+<div class="wrap rel">
+  <div>
+    <div class="player">
+      <div class="viewers"><i></i>1.284 người đang xem</div>
+      <div class="danmaku">
+        <div class="dm" style="left:58%;top:14px"><small>Minh</small>Cảnh này đỉnh quá 🔥</div>
+        <div class="dm" style="left:22%;top:50px"><small>Lan</small>ai xem lần 2 điểm danh</div>
+        <div class="dm" style="left:66%;top:86px">😂 😂 😂</div>
+        <div class="dm" style="left:8%;top:118px"><small>Huy</small>đoán trước được plot twist rồi</div>
+      </div>
+      <div class="bigplay">❚❚</div>
+      <div class="controls">
+        <div class="bar">
+          <div class="heat"><span style="height:20%"></span><span style="height:30%"></span><span style="height:25%"></span><span style="height:60%"></span><span style="height:90%"></span><span style="height:70%"></span><span style="height:35%"></span><span style="height:20%"></span><span style="height:18%"></span><span style="height:40%"></span><span style="height:55%"></span><span style="height:30%"></span><span style="height:22%"></span><span style="height:25%"></span><span style="height:80%"></span><span style="height:100%"></span><span style="height:65%"></span><span style="height:30%"></span><span style="height:20%"></span><span style="height:28%"></span></div>
+          <div class="done"></div><div class="knob"></div>
+        </div>
+        <div class="ctl">▶ &nbsp;⏭ &nbsp;🔊 <span>17:42 / 46:10</span><div class="r"><span>💬 Bình luận: Bật</span><span>CC Tiếng Việt</span><span>⚙ 1080p</span><span>⛶</span></div></div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="in">Bình luận tại 17:42… (hiện cho mọi người đang xem)</div>
+      <div class="react">👍</div><div class="react">😂</div><div class="react">😮</div><div class="react">😢</div><div class="react">😡</div>
+      <a class="btn primary sm" style="height:42px;border-radius:21px">Gửi</a>
+    </div>
+    <div class="info">
+      <div style="flex:1">
+        <h1>Thành Phố Không Ngủ — Tập 5</h1>
+        <div class="card-meta" style="margin:6px 0 10px">2026 · Hàn Quốc · Hành động, Tâm lý · ★ 8.4</div>
+        <a class="btn sm">＋ Yêu thích</a>&nbsp; <a class="btn sm">👥 Tạo phòng xem chung</a>&nbsp; <a class="btn sm">⚑ Báo lỗi</a>
+        <div class="eps"><span class="seen">1</span><span class="seen">2</span><span class="seen">3</span><span class="seen">4</span><span class="on">5</span><span>6</span><span>7</span><span>8</span></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="tabs"><a class="on">Bình luận trực tiếp</a><a>Đánh giá</a><a>Phim tương tự</a></div>
+    <div class="lc dim"><span class="t">16:58</span><div><span class="u">Ngọc</span><span class="m">nhạc nền hay ghê</span></div></div>
+    <div class="lc dim"><span class="t">17:10</span><div><span class="u">Tuấn</span><span class="m">😮</span></div></div>
+    <div class="lc"><span class="t">17:31</span><div><span class="u">Huy</span><span class="m">đoán trước được plot twist rồi</span></div></div>
+    <div class="lc"><span class="t">17:38</span><div><span class="u">Lan</span><span class="m">ai xem lần 2 điểm danh</span></div></div>
+    <div class="lc"><span class="t">17:40</span><div><span class="u">Minh</span><span class="m">Cảnh này đỉnh quá 🔥</span></div></div>
+    <div class="lc"><span class="t">17:41</span><div><span class="u">Bảo</span><span class="m">😂 ×12 người</span></div></div>
+    <div class="lc"><span class="t">17:42</span><div><span class="u">Bạn</span><span class="m">đang nhập…</span></div></div>
+    <div style="margin-top:16px;font-weight:700">Phim tương tự</div>
+    <div class="row" style="grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px">
+      <div><div class="poster p1"></div><div class="card-title" style="font-size:12px">Biển Lặng</div></div>
+      <div><div class="poster p5"></div><div class="card-title" style="font-size:12px">Chuyến Tàu Cuối</div></div>
+      <div><div class="poster p2"></div><div class="card-title" style="font-size:12px">Đường Đua</div></div>
+    </div>
+  </aside>
+
+  <div class="note" style="left:470px;top:16px"><b>1</b>Bình luận chạy ngang theo mốc thời gian (live:comment) — F12</div>
+  <div class="note" style="left:150px;top:470px"><b>2</b>Biểu đồ “điểm nóng” trên thanh tiến độ = mật độ bình luận</div>
+  <div class="note" style="left:1000px;top:590px"><b>3</b>↑ Cột phải: bình luận xếp theo videoTime, tự cuộn theo vị trí đang phát</div>
+  <div class="note" style="left:30px;top:-6px"><b>4</b>Số người đang xem (movie:viewers)</div>
+  <div class="note" style="left:1000px;top:650px"><b>5</b>↑ “Phim tương tự” — F08</div>
+</div>
+<div style="height:40px"></div>
+</body></html>

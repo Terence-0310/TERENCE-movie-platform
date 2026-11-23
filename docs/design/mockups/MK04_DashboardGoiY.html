@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>MK04 – Dashboard chất lượng gợi ý</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .layout { display: grid; grid-template-columns: 240px 1fr; min-height: 900px; }
+  .sidebar { background: #0b1222; border-right: 1px solid #1e293b; padding: 20px 14px; }
+  .sidebar .logo { margin: 0 10px 24px; }
+  .mi { padding: 9px 12px; border-radius: 8px; color: var(--muted); margin-bottom: 2px; }
+  .mi.on { background: rgba(45,212,191,.12); color: var(--primary); font-weight: 600; }
+  .grp { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin: 16px 12px 6px; }
+  .main { padding: 24px 32px 40px; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .head h1 { font-size: 22px; }
+  .head .r { margin-left: auto; display: flex; gap: 10px; }
+  .sel { height: 34px; padding: 0 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); display: flex; align-items: center; font-size: 13px; color: #cbd5e1; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .kpi { background: var(--panel); border-radius: 12px; padding: 16px 18px; }
+  .kpi .l { color: var(--muted); font-size: 12px; } .kpi .v { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .kpi .d { font-size: 12px; color: #4ade80; } .kpi .d.neg { color: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 16px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 18px; }
+  .card h3 { font-size: 15px; margin-bottom: 4px; } .card .s { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .chart { display: flex; align-items: flex-end; gap: 34px; height: 220px; padding: 0 10px; border-bottom: 1px solid var(--line); position: relative; }
+  .gl { position: absolute; left: 0; right: 0; border-top: 1px dashed #1e293b; font-size: 10px; color: #64748b; }
+  .grp-b { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 6px; height: 100%; z-index: 1; }
+  .b { width: 34px; border-radius: 4px 4px 0 0; position: relative; }
+  .b span { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #cbd5e1; }
+  .b.p { background: var(--primary); } .b.r { background: #818cf8; }
+  .xl { display: flex; gap: 34px; padding: 8px 10px 0; } .xl div { flex: 1; text-align: center; font-size: 12px; color: #cbd5e1; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 10px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 6px; border-bottom: 1px solid #1e293b; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .pill.ok { background: rgba(34,197,94,.15); color: #4ade80; } .pill.base { background: rgba(148,163,184,.15); color: #cbd5e1; }
+  .wbar { height: 6px; border-radius: 3px; background: var(--primary); display: inline-block; vertical-align: middle; }
+  .wbar.neg { background: var(--danger); }
+  .demo { font-size: 11px; color: #422006; background: #fde68a; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+</style></head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo">TERENCE</div>
+    <div class="mi">📊 Tổng quan</div>
+    <div class="grp">Nội dung</div>
+    <div class="mi">🎬 Phim</div><div class="mi">📺 Tập phim</div><div class="mi">📰 Tin tức</div><div class="mi">⭐ Đánh giá</div>
+    <div class="grp">Hệ thống</div>
+    <div class="mi">👤 Người dùng</div><div class="mi">🔄 Đồng bộ dữ liệu</div>
+    <div class="mi on">🎯 Chất lượng gợi ý</div>
+    <div class="mi">🪙 TCoin</div><div class="mi">⚙ Cấu hình</div><div class="mi">📜 Nhật ký</div>
+  </aside>
+
+  <main class="main rel">
+    <div class="head">
+      <h1>Chất lượng gợi ý</h1><span class="demo">Số liệu minh họa trên mockup</span>
+      <div class="r"><div class="sel">Tập kiểm tra: 20% tương tác mới nhất ▾</div><div class="sel">K = 10 ▾</div><a class="btn primary sm">↻ Chạy đánh giá</a></div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="l">Precision@10 (lai)</div><div class="v">0,21</div><div class="d">▲ +0,07 so với thể loại</div></div>
+      <div class="kpi"><div class="l">Recall@10 (lai)</div><div class="v">0,34</div><div class="d">▲ +0,11 so với thể loại</div></div>
+      <div class="kpi"><div class="l">Người dùng được đánh giá</div><div class="v">412</div><div class="d" style="color:var(--muted)">có ≥ 5 tương tác</div></div>
+      <div class="kpi"><div class="l">Sự kiện phản hồi ngầm (7 ngày)</div><div class="v">18.940</div><div class="d">▲ 12% so với tuần trước</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>So sánh 4 cấu hình gợi ý</h3><div class="s">Đánh giá offline – trung bình trên người dùng (thiết kế mục 5.5)</div>
+        <div class="chart">
+          <div class="gl" style="bottom:25%">0,1</div><div class="gl" style="bottom:50%">0,2</div><div class="gl" style="bottom:75%">0,3</div>
+          <div class="grp-b"><div class="b p" style="height:20%"><span>0,08</span></div><div class="b r" style="height:30%"><span>0,12</span></div></div>
+          <div class="grp-b"><div class="b p" style="height:35%"><span>0,14</span></div><div class="b r" style="height:57.5%"><span>0,23</span></div></div>
+          <div class="grp-b"><div class="b p" style="height:42.5%"><span>0,17</span></div><div class="b r" style="height:70%"><span>0,28</span></div></div>
+          <div class="grp-b"><div class="b p" style="height:52.5%"><span>0,21</span></div><div class="b r" style="height:85%"><span>0,34</span></div></div>
+        </div>
+        <div class="xl"><div>Phổ biến</div><div>Thể loại (hiện tại)</div><div>Content-based</div><div><b>Lai</b></div></div>
+        <div class="legend"><span><i style="background:var(--primary)"></i>Precision@10</span><span><i style="background:#818cf8"></i>Recall@10</span></div>
+      </div>
+
+      <div class="card">
+        <h3>Phân bố sự kiện phản hồi ngầm</h3><div class="s">Bảng UserInteraction – 7 ngày gần nhất</div>
+        <table>
+          <tr><th>Sự kiện</th><th style="text-align:right">Số lượng</th><th>Trọng số w</th></tr>
+          <tr><td>impression</td><td class="num">11.204</td><td>0</td></tr>
+          <tr><td>click</td><td class="num">2.310</td><td><span class="wbar" style="width:8px"></span> +0,2</td></tr>
+          <tr><td>progress (≥ 50%)</td><td class="num">1.874</td><td><span class="wbar" style="width:40px"></span> +1,0</td></tr>
+          <tr><td>complete</td><td class="num">1.102</td><td><span class="wbar" style="width:60px"></span> +1,5</td></tr>
+          <tr><td>favorite</td><td class="num">486</td><td><span class="wbar" style="width:80px"></span> +2,0</td></tr>
+          <tr><td>skip</td><td class="num">1.633</td><td><span class="wbar neg" style="width:12px"></span> −0,3</td></tr>
+          <tr><td>dismiss</td><td class="num">331</td><td><span class="wbar neg" style="width:40px"></span> −1,0</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Lịch sử các lần đánh giá</h3><div class="s">Mỗi lần chạy lưu kết quả để so sánh khi thay đổi tham số α, β</div>
+      <table>
+        <tr><th>Thời điểm</th><th>Cấu hình</th><th>Tham số</th><th style="text-align:right">Precision@10</th><th style="text-align:right">Recall@10</th><th>Kết luận</th></tr>
+        <tr><td>21/11 02:00</td><td>Lai</td><td>α tối đa 0,6 · β 0,1</td><td class="num">0,21</td><td class="num">0,34</td><td><span class="pill ok">Đạt – cao hơn baseline</span></td></tr>
+        <tr><td>21/11 02:00</td><td>Thể loại (hiện tại)</td><td>—</td><td class="num">0,14</td><td class="num">0,23</td><td><span class="pill base">Baseline</span></td></tr>
+        <tr><td>20/11 02:00</td><td>Lai</td><td>α tối đa 0,4 · β 0,2</td><td class="num">0,19</td><td class="num">0,31</td><td><span class="pill ok">Đạt</span></td></tr>
+      </table>
+    </div>
+
+    <div class="note" style="left:120px;top:282px"><b>1</b>GET /api/admin/recommendations/evaluation — chỉ Quản trị</div>
+    <div class="note" style="left:860px;top:630px"><b>2</b>↓ Tiêu chí đạt: lai &gt; thể loại ở cả P@10 và R@10</div>
+  </main>
+</div>
+</body></html>

@@ -1,0 +1,1303 @@
+// ═══════════════════════════════════════════════════════════════════
+// TERENCE — Database Schema v3.0 (PostgreSQL)
+// ═══════════════════════════════════════════════════════════════════
+// Datasource: PostgreSQL (production + dev)
+// Migration: See docs/POSTGRES_MIGRATION.md
+// ═══════════════════════════════════════════════════════════════════
+
+datasource db {
+  provider = "postgresql"
+  // Connection URLs: prisma.config.ts (CLI) and the pg driver adapter (runtime).
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────
+// PostgreSQL supports native enums. However, this schema stores
+// enum values as plain String columns for maximum flexibility.
+// Prisma enum types are used for TypeScript type generation only.
+// ─────────────────────────────────────────────────────────────────
+
+/// Roles for access control
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  STAFF
+  EDITOR
+  USER
+}
+
+/// Account status
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+/// Content type of a Movie entry
+enum MovieType {
+  MOVIE
+  SERIES
+  ANIME
+  TRAILER
+  SHORT
+}
+
+/// Publication lifecycle
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN
+  ARCHIVED
+}
+
+/// Stream/video source format
+enum SourceType {
+  HLS
+  MP4
+  DASH
+  IFRAME
+  YOUTUBE
+}
+
+/// Health status of a video source or movie
+enum SourceStatus {
+  ACTIVE
+  MISSING
+  BROKEN
+  PENDING
+}
+
+/// Review moderation status
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+}
+
+/// Wallet transaction direction
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+}
+
+/// Payment order lifecycle
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+/// Watch-party room lifecycle
+enum RoomStatus {
+  WAITING
+  ACTIVE
+  ENDED
+}
+
+/// Watch-party member role
+enum PartyMemberRole {
+  HOST
+  CO_HOST
+  MEMBER
+  GUEST
+}
+
+/// Role of a person in a movie
+enum PersonRoleType {
+  ACTOR
+  DIRECTOR
+  PRODUCER
+  WRITER
+  CREATOR
+  OTHER
+}
+
+/// Origin source for metadata
+enum MetadataSourceType {
+  TMDB
+  IMDB
+  OPHIM
+  KKPHIM
+  MANUAL
+  INTERNAL
+}
+
+/// Sync pipeline job status
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  COMPLETED
+  FAILED
+  CANCELLED
+  PARTIAL
+}
+
+/// Severity level for sync log entries
+enum SyncLogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+// ─────────────────────────────────────────────────────────────────
+// USERS & AUTH
+// ─────────────────────────────────────────────────────────────────
+
+model User {
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @unique
+  passwordHash        String?
+  role                Role      @default(USER)
+  avatar              String?
+  image               String?
+  isEmailVerified     Boolean   @default(false)
+  emailVerified       DateTime?
+  bio                 String?
+  isActive            Boolean   @default(true)
+  status              String    @default("active")
+  blockedReason       String?
+  // TCoin perk denormalisation — kept in sync by tcoin.service.spendTcoins so
+  // any list (comments, chat, header) can render a user's perks without
+  // recomputing them from wallet_transactions. null = not active.
+  avatarFrameUntil    DateTime? // neon avatar frame (30d)
+  exclusiveBadgeUntil DateTime? // chat badge (permanent → far-future date)
+  lastLoginAt         DateTime?
+  lastLoginIp         String?
+  loginCount          Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  sessions               Session[]
+  adminLogs              AdminLog[]              @relation("AdminActor")
+  userPermissions        UserPermission[]
+  watchHistories         WatchHistory[]
+  favorites              Favorite[]
+  reviews                Review[]
+  wallet                 Wallet?
+  hostedWatchParties     WatchPartyRoom[]
+  watchPartyParticipants WatchPartyParticipant[]
+  passwordResetTokens    PasswordResetToken[]
+  accounts               Account[]
+  walletTransactions     WalletTransaction[]
+  topupOrders            TopupOrder[]
+  movieReports           MovieReport[]
+  adImpressions          AdImpression[]
+  notifications          Notification[]
+  shortLikes             ShortLike[]
+  shortComments          ShortComment[]
+  interactions           UserInteraction[]
+  liveComments           LiveComment[]
+  adminMfaFactor         AdminMfaFactor?
+}
+
+/// TOTP second factor for privileged admin areas (license management).
+/// The secret is stored AES-256-GCM encrypted (src/be/modules/licensing/mfa).
+/// `lastUsedStep` makes every code single-use (no replay inside its 30 s window).
+model AdminMfaFactor {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  secretEncrypted String
+  /// null = enrolment started but not confirmed with a first valid code.
+  confirmedAt     DateTime?
+  lastUsedStep    Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// In-app user notification (realtime bell). Pushed live via Socket.IO
+/// (notification:new) and listed via /api/v1/notifications.
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // review_liked, tcoin, system, ...
+  title     String
+  message   String?
+  link      String? // optional in-app link to open on click
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, isRead])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MOVIES (CATALOG)
+// ─────────────────────────────────────────────────────────────────
+
+model Movie {
+  id               String  @id @default(cuid())
+  ophimId          String? @unique
+  tmdbId           Int?
+  imdbId           String?
+  slug             String  @unique
+  title            String
+  originalTitle    String?
+  description      String?
+  shortDescription String?
+  contentType      String  @default("movie")
+  status           String  @default("draft")
+  quality          String?
+  language         String?
+  year             Int?
+  duration         Int?
+  episodeCurrent   String?
+  episodeTotal     Int?
+  trailerUrl       String?
+  trailerSite      String?
+  trailerKey       String?
+  thumbUrl         String?
+  posterUrl        String?
+  backdropUrl      String?
+  rating           Float?  @default(0)
+  ageRating        String?
+  // Legacy text fields — kept for backward compat during migration
+
+  tags             String?
+  seoTitle         String?
+  seoDescription   String?
+  seoKeywords      String?
+  isCopyright      Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  isFeatured       Boolean   @default(false)
+  isTrending       Boolean   @default(false)
+  isRecommended    Boolean   @default(false)
+  isPublished      Boolean   @default(false)
+  metadataSource   String?
+  matchConfidence  Float?
+  sourceStatus     String    @default("pending")
+  viewCount        Int       @default(0)
+  publishedAt      DateTime?
+  // Early-access embargo: while this is in the future, only users holding the
+  // TCoin "early-access" perk may watch. null = available to everyone.
+  earlyAccessUntil DateTime?
+  lastSyncedAt     DateTime?
+  createdBy        String?
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  episodes        Episode[]
+  genres          MovieGenre[]
+  countries       MovieCountry[]
+  people          MoviePerson[]
+  movieSources    MovieSource[]
+  syncJobs        SyncJob[]
+  syncLogs        SyncLog[]
+  watchHistories  WatchHistory[]
+  favorites       Favorite[]
+  reviews         Review[]
+  watchPartyRooms WatchPartyRoom[]
+  movieReports    MovieReport[]
+  shorts          Short[]
+  interactions    UserInteraction[]
+  liveComments    LiveComment[]
+  // Legacy pivot — kept for backward compat; alias to genres
+
+  @@index([slug])
+  @@index([title])
+  @@index([originalTitle])
+  @@index([year])
+  @@index([tmdbId])
+  @@index([imdbId])
+  @@index([isActive])
+  @@index([contentType])
+  @@index([status])
+  @@index([isPublished])
+  @@index([isFeatured])
+  @@index([lastSyncedAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// EPISODES
+// ─────────────────────────────────────────────────────────────────
+
+model Episode {
+  id              String   @id @default(cuid())
+  movieId         String
+  sourceName      String?
+  serverName      String?
+  episodeName     String?
+  episodeSlug     String?
+  episodeNumber   Int      @default(1)
+  episodeOrder    Int      @default(0)
+  title           String?
+  slug            String?
+  streamType      String   @default("mp4")
+  streamUrl       String?
+  sourceUrl       String?
+  backupSourceUrl String?
+  subtitleUrl     String?
+  duration        Int?
+  quality         String?
+  language        String?
+  sortOrder       Int      @default(0)
+  status          String   @default("active")
+  isActive        Boolean  @default(true)
+  isPublished     Boolean  @default(true)
+  description     String?
+  thumbnailUrl    String?
+  viewCount       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  movie           Movie             @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  watchHistories  WatchHistory[]
+  videoSources    VideoSource[]
+  subtitleTracks  SubtitleTrack[]
+  watchPartyRooms WatchPartyRoom[]
+  interactions    UserInteraction[]
+  liveComments    LiveComment[]
+
+  @@unique([movieId, episodeNumber, serverName])
+  @@unique([movieId, slug])
+  @@index([movieId])
+  @@index([episodeNumber])
+  @@index([title])
+  @@index([episodeSlug])
+  @@index([slug])
+  @@index([isActive])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// VIDEO SOURCES (multi-source per episode)
+// ─────────────────────────────────────────────────────────────────
+
+model VideoSource {
+  id         String   @id @default(cuid())
+  episodeId  String
+  sourceType String   @default("hls")
+  url        String
+  label      String   @default("Main")
+  mimeType   String?
+  isPrimary  Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  drmType    String?
+  priority   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId])
+  @@index([sourceType])
+  @@index([isPrimary, isActive])
+  @@index([isActive])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// SUBTITLE TRACKS (VTT per episode)
+// ─────────────────────────────────────────────────────────────────
+
+model SubtitleTrack {
+  id        String   @id @default(cuid())
+  episodeId String
+  label     String
+  lang      String
+  url       String
+  isDefault Boolean  @default(false)
+  kind      String   @default("subtitles")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId])
+  @@index([lang])
+  @@index([isDefault, isActive])
+  @@index([isActive])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// GENRES (replaces legacy Category)
+// ─────────────────────────────────────────────────────────────────
+
+model Genre {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  tmdbId      Int?     @unique
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  movies MovieGenre[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model MovieGenre {
+  id        String   @id @default(cuid())
+  movieId   String
+  genreId   String
+  createdAt DateTime @default(now())
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, genreId])
+  @@index([movieId])
+  @@index([genreId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// COUNTRIES
+// ─────────────────────────────────────────────────────────────────
+
+model Country {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  code      String?  @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  movies MovieCountry[]
+
+  @@index([slug])
+  @@index([code])
+  @@index([isActive])
+}
+
+model MovieCountry {
+  id        String   @id @default(cuid())
+  movieId   String
+  countryId String
+  createdAt DateTime @default(now())
+
+  movie   Movie   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, countryId])
+  @@index([movieId])
+  @@index([countryId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// PEOPLE (Actors, Directors, etc.)
+// ─────────────────────────────────────────────────────────────────
+
+model Person {
+  id           String    @id @default(cuid())
+  name         String
+  slug         String    @unique
+  originalName String?
+  tmdbId       Int?      @unique
+  imdbId       String?
+  profileUrl   String?
+  biography    String?
+  birthDate    DateTime?
+  deathDate    DateTime?
+  gender       Int?
+  knownFor     String?
+  popularity   Float?    @default(0)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  movies MoviePerson[]
+
+  @@index([name])
+  @@index([slug])
+  @@index([tmdbId])
+  @@index([isActive])
+}
+
+model MoviePerson {
+  id         String   @id @default(cuid())
+  movieId    String
+  personId   String
+  role       String   @default("actor")
+  character  String?
+  department String?
+  job        String?
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  movie  Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, personId, role])
+  @@index([movieId])
+  @@index([personId])
+  @@index([role])
+  @@index([sortOrder])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MOVIE SOURCES (external source tracking)
+// ─────────────────────────────────────────────────────────────────
+
+model MovieSource {
+  id            String    @id @default(cuid())
+  movieId       String
+  sourceName    String
+  sourceUrl     String?
+  sourceId      String?
+  quality       String?
+  language      String?
+  priority      Int       @default(0)
+  isPrimary     Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  confidence    Float?
+  notes         String?
+  metadata      String?
+  lastChecked   DateTime?
+  lastSuccessAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, sourceName, sourceId])
+  @@index([movieId])
+  @@index([sourceName])
+  @@index([isActive])
+  @@index([isPrimary, isActive])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// WATCH HISTORY & CONTINUE WATCHING
+// ─────────────────────────────────────────────────────────────────
+
+model WatchHistory {
+  id            String   @id @default(cuid())
+  userId        String
+  movieId       String
+  episodeId     String?
+  watchedAt     DateTime @default(now())
+  lastWatchedAt DateTime @default(now())
+  progress      Float    @default(0)
+  duration      Int?
+  currentTime   Int?
+  isCompleted   Boolean  @default(false)
+  deviceType    String?
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, movieId, episodeId])
+  @@index([userId])
+  @@index([userId, lastWatchedAt])
+  @@index([movieId])
+  @@index([episodeId])
+  @@index([lastWatchedAt])
+  @@index([isCompleted])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// FAVORITES
+// ─────────────────────────────────────────────────────────────────
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@index([movieId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REVIEWS
+// ─────────────────────────────────────────────────────────────────
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String
+  rating    Float
+  title     String?
+  content   String?
+  status    String   @default("pending")
+  isSpoiler Boolean  @default(false)
+  likeCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@index([movieId])
+  @@index([status])
+  @@index([rating])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// NEWS POSTS (CMS)
+// ─────────────────────────────────────────────────────────────────
+
+model NewsPost {
+  id          String    @id @default(cuid())
+  title       String
+  slug        String    @unique
+  excerpt     String?
+  content     String?
+  coverImage  String?
+  authorId    String?
+  status      String    @default("draft")
+  tags        String?
+  viewCount   Int       @default(0)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([publishedAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// TCOIN WALLET & TRANSACTIONS
+// ─────────────────────────────────────────────────────────────────
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  balance   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id            String   @id @default(cuid())
+  walletId      String
+  userId        String
+  type          String // TOPUP, REWARD, REDEEM, ADJUSTMENT, REFUND
+  direction     String   @default("CREDIT") // CREDIT, DEBIT
+  amount        Int
+  balanceBefore Int
+  balanceAfter  Int
+  status        String   @default("SUCCESS") // SUCCESS, PENDING, FAILED, CANCELED
+  provider      String? // VIETQR, SEPAY
+  referenceType String?
+  referenceId   String?
+  title         String   @default("")
+  description   String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([walletId])
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// PAYMENT ORDERS & PACKAGES
+// ─────────────────────────────────────────────────────────────────
+
+model TCoinPackage {
+  id          String   @id @default(cuid())
+  slug        String   @unique @default(cuid())
+  name        String
+  coinAmount  Int
+  bonusAmount Int      @default(0)
+  priceVnd    Int
+  isPopular   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topupOrders TopupOrder[]
+}
+
+model TopupOrder {
+  id                 String    @id @default(cuid())
+  code               String    @unique
+  userId             String
+  packageId          String
+  provider           String // BANK_QR
+  amountVnd          Int
+  coinAmount         Int
+  bonusAmount        Int
+  transferContent    String // ví dụ: TCOIN_AB12CD34
+  qrImageUrl         String?
+  status             String // PENDING, PAID, FAILED, EXPIRED, CANCELED
+  matchedBankTxnId   String?   @unique
+  matchedBankAccount String?
+  matchedBankAmount  Int?
+  matchedBankContent String?
+  paidAt             DateTime?
+  expiresAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package TCoinPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([code])
+}
+
+model BankWebhookLog {
+  id            String   @id @default(cuid())
+  provider      String // SEPAY, VIETQR...
+  eventType     String?
+  rawPayload    Json
+  signature     String?
+  processed     Boolean  @default(false)
+  error         String?  @db.Text
+  transactionId String? // ID giao dịch từ ngân hàng
+  orderCode     String? // Mã đơn hàng đối chiếu (nếu có)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ADVERTISEMENTS
+// Banner / video ad units displayed throughout the site. Users who
+// hold the active `remove-ads-7d` perk are excluded by the player +
+// server-side query so the ad backbone needs no special-casing per
+// user. `placement` controls WHERE the ad shows; the player picks the
+// highest-`priority` active ad matching the placement at the moment
+// of playback.
+// ─────────────────────────────────────────────────────────────────
+
+model Advertisement {
+  id               String    @id @default(cuid())
+  title            String
+  // VIDEO | IMAGE | BANNER — string for forward-compat (no enum
+  // migrations needed when we add formats).
+  type             String
+  // PRE_ROLL | MID_ROLL | HOME_BANNER | DETAIL_BANNER
+  placement        String
+  // Seconds. For video ads: 15 / 30 / 60 typically. For static banners
+  // this is `null`.
+  duration         Int?
+  // Public URL the player loads (mp4 / hls / jpg / png).
+  mediaUrl         String    @db.Text
+  // Where to send the user on click.
+  targetUrl        String?   @db.Text
+  // For VIDEO ads: after this many seconds the "Bỏ qua" button shows.
+  // `null` → not skippable.
+  skipAfterSeconds Int?
+  // Higher priority wins when multiple ads are eligible.
+  priority         Int       @default(0)
+  // Schedule window — both nullable so an "evergreen" ad never expires.
+  startAt          DateTime?
+  endAt            DateTime?
+  isActive         Boolean   @default(true)
+  // Cache-friendly metrics so we can sort by performance without
+  // hitting AdImpression for every list query.
+  impressionCount  Int       @default(0)
+  clickCount       Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  impressions AdImpression[]
+
+  @@index([placement, isActive, priority])
+  @@index([isActive, startAt, endAt])
+}
+
+model AdImpression {
+  id        String   @id @default(cuid())
+  adId      String
+  userId    String? // null for anonymous viewers
+  event     String // 'impression' | 'skip' | 'complete' | 'click'
+  placement String?
+  createdAt DateTime @default(now())
+
+  ad   Advertisement @relation(fields: [adId], references: [id], onDelete: Cascade)
+  user User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([adId, createdAt])
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// WATCH PARTY
+// ─────────────────────────────────────────────────────────────────
+
+model WatchPartyRoom {
+  id           String    @id @default(cuid())
+  roomCode     String    @unique
+  title        String
+  hostUserId   String?
+  movieId      String?
+  episodeId    String?
+  status       String    @default("ACTIVE")
+  shareCode    String?   @unique
+  maxMembers   Int       @default(10)
+  isLocked     Boolean   @default(false)
+  // TCoin "room-theme" perk: host-selected theme id applied to the whole room.
+  theme        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastSyncedAt DateTime?
+
+  host         User?                   @relation(fields: [hostUserId], references: [id], onDelete: SetNull)
+  movie        Movie?                  @relation(fields: [movieId], references: [id], onDelete: SetNull)
+  episode      Episode?                @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  participants WatchPartyParticipant[]
+  state        WatchPartyState?
+  messages     WatchPartyMessage[]
+
+  @@index([status])
+  @@index([hostUserId])
+  @@index([roomCode])
+  @@index([createdAt])
+}
+
+model WatchPartyParticipant {
+  id          String    @id @default(cuid())
+  roomId      String
+  userId      String?
+  displayName String
+  role        String    @default("MEMBER")
+  status      String    @default("ACTIVE") // ACTIVE, PENDING, REJECTED
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+  isOnline    Boolean   @default(true)
+  lastSeenAt  DateTime?
+
+  room WatchPartyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([roomId])
+  @@index([userId])
+  @@index([roomId, isOnline])
+  @@index([roomId, status])
+}
+
+model WatchPartyMessage {
+  id            String   @id @default(cuid())
+  roomId        String
+  participantId String?
+  senderName    String
+  type          String   @default("chat")
+  content       String
+  createdAt     DateTime @default(now())
+
+  room WatchPartyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([roomId, createdAt])
+}
+
+model WatchPartyState {
+  id            String   @id @default(cuid())
+  roomId        String   @unique
+  movieId       String?
+  episodeId     String?
+  playbackTime  Float    @default(0)
+  isPlaying     Boolean  @default(false)
+  playbackRate  Float    @default(1)
+  lastEventType String?
+  lastEventBy   String?
+  version       Int      @default(1)
+  updatedAt     DateTime @updatedAt
+
+  room WatchPartyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ADMIN AUDIT LOG
+// ─────────────────────────────────────────────────────────────────
+
+model AdminLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  action       String
+  resource     String   @default("unknown")
+  resourceId   String?
+  targetUserId String?
+  metadataJson String?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  actor User @relation("AdminActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt])
+  @@index([resource, createdAt])
+  @@index([action, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DYNAMIC PERMISSIONS (RBAC & Scope-based)
+// ─────────────────────────────────────────────────────────────────
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+  userPermissions UserPermission[]
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  role         Role
+  permissionId String
+  scope        String? // own | team | all
+  createdAt    DateTime @default(now())
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([role, permissionId, scope])
+  @@index([role])
+  @@index([permissionId])
+}
+
+model UserPermission {
+  id           String   @id @default(cuid())
+  userId       String
+  permissionId String
+  scope        String?
+  allowed      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId, scope])
+  @@index([userId])
+  @@index([permissionId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// UPLOAD TRACKING
+// ─────────────────────────────────────────────────────────────────
+
+model Upload {
+  id           String   @id @default(cuid())
+  fileName     String
+  originalName String
+  mimeType     String
+  size         Int
+  path         String
+  url          String
+  uploadedBy   String?
+  createdAt    DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────
+// PAGE VIEWS (minimal analytics)
+// ─────────────────────────────────────────────────────────────────
+
+model PageView {
+  id        String   @id @default(cuid())
+  path      String
+  movieId   String?
+  shortId   String?
+  userId    String?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([path])
+  @@index([movieId])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// SYNC JOBS & LOGS (data pipeline)
+// ─────────────────────────────────────────────────────────────────
+
+model SyncJob {
+  id             String    @id @default(cuid())
+  movieId        String?
+  source         String
+  jobType        String
+  status         String    @default("pending")
+  totalItems     Int       @default(0)
+  processedItems Int       @default(0)
+  successItems   Int       @default(0)
+  failedItems    Int       @default(0)
+  skippedItems   Int       @default(0)
+  errorMessage   String?
+  metadata       String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  movie    Movie?    @relation(fields: [movieId], references: [id], onDelete: SetNull)
+  syncLogs SyncLog[]
+
+  @@index([movieId])
+  @@index([source])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  syncJobId String?
+  movieId   String?
+  source    String
+  action    String
+  status    String   @default("success")
+  level     String   @default("info")
+  message   String?
+  context   String?
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  syncJob SyncJob? @relation(fields: [syncJobId], references: [id], onDelete: SetNull)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: SetNull)
+
+  @@index([syncJobId])
+  @@index([movieId])
+  @@index([source])
+  @@index([action])
+  @@index([level])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// SYSTEM SETTINGS
+// ─────────────────────────────────────────────────────────────────
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String   @db.Text
+  type        String   @default("string") // string, boolean, number, json
+  group       String   @default("general") // general, seo, tmdb, vultr, smtp
+  isPublic    Boolean  @default(false)
+  description String?
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([group])
+  @@index([isPublic])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MOVIE REPORTS (User reporting broken episodes)
+// ─────────────────────────────────────────────────────────────────
+
+model MovieReport {
+  id          String   @id @default(cuid())
+  movieId     String
+  userId      String?
+  episodeSlug String?
+  reason      String
+  details     String?  @db.Text
+  status      String   @default("PENDING") // PENDING, RESOLVED, REJECTED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([movieId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// SHORTS — vertical short-video feed (TikTok / Reels style)
+// ============================================
+// Sources: TMDB videos API (clips/teasers/trailers of catalog titles),
+// YouTube Data API (#shorts, optional key) and admin-added URLs.
+
+model Short {
+  id           String   @id @default(cuid())
+  movieId      String?
+  title        String
+  description  String?
+  hashtags     String? // space-separated, without '#'
+  source       String   @default("admin") // tmdb | youtube | admin
+  externalId   String?  @unique // de-dupe key, e.g. "yt:<videoKey>"
+  videoType    String   @default("youtube") // youtube | mp4 | hls
+  videoUrl     String // YouTube video key, or media URL for mp4/hls
+  thumbnailUrl String?
+  orientation  String   @default("landscape") // portrait | landscape
+  duration     Int? // seconds
+  language     String?
+  status       String   @default("published") // draft | published | hidden
+  viewCount    Int      @default(0)
+  likeCount    Int      @default(0)
+  commentCount Int      @default(0)
+  shareCount   Int      @default(0)
+  publishedAt  DateTime @default(now())
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  movie    Movie?         @relation(fields: [movieId], references: [id], onDelete: SetNull)
+  likes    ShortLike[]
+  comments ShortComment[]
+
+  @@index([status, publishedAt])
+  @@index([movieId])
+}
+
+model ShortLike {
+  id        String   @id @default(cuid())
+  shortId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  short Short @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shortId, userId])
+  @@index([userId])
+}
+
+model ShortComment {
+  id        String   @id @default(cuid())
+  shortId   String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  short Short @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([shortId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// RECOMMENDATION & LIVE INTERACTION (ĐACN — docs/design, mục 4.3)
+// ─────────────────────────────────────────────────────────────────
+
+/// Implicit feedback used by the hybrid recommender (F09). `weight` is computed
+/// server-side from eventType/completion (interaction.weights.ts); time decay is
+/// applied at read time. Impressions older than 90 days are purged periodically.
+model UserInteraction {
+  id           String   @id @default(cuid())
+  userId       String
+  movieId      String
+  episodeId    String?
+  eventType    String   @db.VarChar(20) // impression | click | play | progress | complete | skip | favorite | dismiss
+  watchSeconds Int      @default(0)
+  completion   Float    @default(0) @db.Real // 0..1
+  weight       Float    @db.Real
+  source       String?  @db.VarChar(20) // for_you | similar | search | home | ...
+  createdAt    DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([movieId, eventType])
+  @@index([createdAt])
+}
+
+/// Comment / reaction pinned to a moment of the video (F12), broadcast live
+/// on the movie:{id} Socket.IO room.
+model LiveComment {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String
+  episodeId String?
+  videoTime Int // second in the video
+  content   String?  @db.VarChar(300) // null when it is only a reaction
+  reaction  String?  @db.VarChar(16) // like | haha | wow | sad | angry
+  status    String   @default("visible") @db.VarChar(12) // visible | hidden
+  createdAt DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([movieId, episodeId, videoTime])
+  @@index([userId])
+}

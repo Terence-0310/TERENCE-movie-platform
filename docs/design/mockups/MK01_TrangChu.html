@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>MK01 – Trang chủ</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .hero { height: 400px; margin: 0; position: relative; background: radial-gradient(ellipse at 75% 30%, #155e75 0%, #0f172a 45%, #020617 80%); display: flex; align-items: flex-end; padding: 0 48px 48px; }
+  .hero h1 { font-size: 44px; line-height: 1.1; margin-bottom: 12px; }
+  .hero p { color: #cbd5e1; max-width: 560px; margin-bottom: 20px; }
+  .hero .meta { color: var(--muted); margin-bottom: 12px; }
+  .dots { position: absolute; right: 48px; bottom: 56px; display: flex; gap: 6px; }
+  .dots i { width: 22px; height: 4px; border-radius: 2px; background: var(--line); } .dots i.on { background: var(--primary); }
+  .dismiss { position: absolute; top: 8px; right: 8px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; background: rgba(2,6,23,.75); color: #e2e8f0; font-size: 13px; display: grid; place-items: center; }
+  .foryou { border: 1px dashed rgba(45,212,191,.5); border-radius: 14px; padding: 18px 18px 20px; margin: 0 -18px; background: rgba(45,212,191,.04); }
+</style></head>
+<body>
+<header class="top">
+  <div class="logo">TERENCE</div>
+  <nav class="nav"><a class="on">Trang chủ</a><a>Phim lẻ</a><a>Phim bộ</a><a>Thể loại</a><a>Xem chung</a><a>Tin tức</a></nav>
+  <div class="search">🔍&nbsp; Tìm phim, diễn viên…</div>
+  <div class="icon-btn">🔔<span class="badge">3</span></div>
+  <div class="avatar"></div>
+</header>
+
+<section class="hero">
+  <div>
+    <div class="meta"><span class="chip">Phim bộ</span><span class="chip">Hành động</span>2026 · 16 tập · ★ 8.4</div>
+    <h1>Thành Phố Không Ngủ</h1>
+    <p>Mô tả ngắn của phim nổi bật (lấy từ CSDL). Banner luân phiên các phim nổi bật do biên tập viên chọn.</p>
+    <a class="btn primary">▶&nbsp; Xem ngay</a>&nbsp; <a class="btn">＋ Yêu thích</a>&nbsp; <a class="btn">👥 Xem chung</a>
+  </div>
+  <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Xem tiếp</h2><span class="sub">từ vị trí bạn đã dừng</span><a class="more">Lịch sử ›</a></div>
+  <div class="row" style="grid-template-columns: repeat(4, 1fr)">
+    <div><div class="poster p7" style="aspect-ratio:16/9"><div class="why" style="bottom:12px">Tập 5 · còn 24 phút</div></div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="width:62%;height:4px;background:var(--primary);border-radius:2px"></div></div></div>
+    <div><div class="poster p2" style="aspect-ratio:16/9"><div class="why" style="bottom:12px">Phim lẻ · còn 51 phút</div></div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="width:30%;height:4px;background:var(--primary);border-radius:2px"></div></div></div>
+    <div><div class="poster p4" style="aspect-ratio:16/9"><div class="why" style="bottom:12px">Tập 12 · còn 8 phút</div></div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="width:85%;height:4px;background:var(--primary);border-radius:2px"></div></div></div>
+    <div><div class="poster p5" style="aspect-ratio:16/9"><div class="why" style="bottom:12px">Tập 2 · còn 40 phút</div></div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="width:12%;height:4px;background:var(--primary);border-radius:2px"></div></div></div>
+  </div>
+</section>
+
+<section class="section rel">
+  <div class="foryou">
+    <div class="section-head"><h2>Dành cho bạn</h2><span class="sub">gợi ý lai: nội dung + người xem tương tự</span><a class="more">Xem tất cả ›</a></div>
+    <div class="row">
+      <div><div class="poster p1"><span class="tag">98% hợp</span><span class="dismiss">✕</span><div class="why">Vì bạn đã xem “Thành Phố Không Ngủ”</div></div><div class="card-title">Biển Lặng</div><div class="card-meta">Hàn Quốc · Tâm lý</div></div>
+      <div><div class="poster p3"><span class="tag">95% hợp</span><span class="dismiss">✕</span><div class="why">Người xem giống bạn cũng thích</div></div><div class="card-title">Mùa Lúa Vàng</div><div class="card-meta">Việt Nam · Gia đình</div></div>
+      <div><div class="poster p6"><span class="tag">93% hợp</span><span class="dismiss">✕</span><div class="why">Cùng đạo diễn</div></div><div class="card-title">Ngọn Hải Đăng</div><div class="card-meta">Nhật Bản · Bí ẩn</div></div>
+      <div><div class="poster p8"><span class="tag">90% hợp</span><span class="dismiss">✕</span><div class="why">Thể loại bạn hay xem</div></div><div class="card-title">Rừng Đêm</div><div class="card-meta">Mỹ · Kinh dị</div></div>
+      <div><div class="poster p2"><span class="tag">88% hợp</span><span class="dismiss">✕</span><div class="why">Người xem giống bạn cũng thích</div></div><div class="card-title">Đường Đua</div><div class="card-meta">Mỹ · Hành động</div></div>
+      <div><div class="poster p5"><span class="tag">86% hợp</span><span class="dismiss">✕</span><div class="why">Diễn viên bạn thích</div></div><div class="card-title">Chuyến Tàu Cuối</div><div class="card-meta">Hàn Quốc · Giật gân</div></div>
+      <div><div class="poster p7"><span class="tag">Thịnh hành</span><span class="dismiss">✕</span><div class="why">Đang hot tuần này</div></div><div class="card-title">Trạm Không Gian</div><div class="card-meta">Mỹ · Viễn tưởng</div></div>
+    </div>
+  </div>
+  <div class="note" style="left:640px;top:-14px"><b>1</b>Hàng “Dành cho bạn” — F07, chỉ hiện khi đã đăng nhập</div>
+  <div class="note" style="left:40px;top:200px"><b>2</b>Độ phù hợp + lý do gợi ý trên mỗi phim</div>
+  <div class="note" style="right:250px;top:150px"><b>3</b>“✕ Không quan tâm” → ghi sự kiện dismiss (w = −1,0)</div>
+</section>
+
+<section class="section" style="padding-bottom:48px">
+  <div class="section-head"><h2>Thịnh hành tuần này</h2><span class="sub">dùng cho khách / người dùng mới (cold start)</span><a class="more">Top View ›</a></div>
+  <div class="row">
+    <div><div class="poster p4"><span class="tag">#1</span></div><div class="card-title">Đỉnh Gió</div><div class="card-meta">Trung Quốc · Cổ trang</div></div>
+    <div><div class="poster p1"><span class="tag">#2</span></div><div class="card-title">Mắt Bão</div><div class="card-meta">Mỹ · Thảm họa</div></div>
+    <div><div class="poster p6"><span class="tag">#3</span></div><div class="card-title">Nhà Bên Sông</div><div class="card-meta">Việt Nam · Hài</div></div>
+    <div><div class="poster p3"><span class="tag">#4</span></div><div class="card-title">Lời Hứa</div><div class="card-meta">Thái Lan · Tình cảm</div></div>
+    <div><div class="poster p8"><span class="tag">#5</span></div><div class="card-title">Mê Cung</div><div class="card-meta">Anh · Trinh thám</div></div>
+    <div><div class="poster p2"><span class="tag">#6</span></div><div class="card-title">Sóng Ngầm</div><div class="card-meta">Hàn Quốc · Hành động</div></div>
+    <div><div class="poster p5"><span class="tag">#7</span></div><div class="card-title">Bầu Trời Đỏ</div><div class="card-meta">Nhật Bản · Anime</div></div>
+  </div>
+</section>
+</body></html>
